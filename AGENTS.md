@@ -8,7 +8,7 @@ It is the only package allowed to know `siphon` and `stratus` together.
 ```nim
 proc getUser(x: Exchange) {.passive.} =
   let id = Query[int](name: "id").get(x)
-  let db = x.dep(kDb)
+  let db = x.resolve(kDb)
   let u = db.query(users).where(users.id == id).findOne(User, db)
   x.respondJson(u)
 ```
@@ -19,7 +19,7 @@ proc getUser(x: Exchange) {.passive.} =
 - The handler ends in `respond` or `respondJson`.
 - No `must`, no `unwrap`, no ad-hoc `case r` in the canonical path.
 
-## Nimony 0.6.4 syntax note
+## Nimony 0.6.5 syntax note
 
 Generic UFCS with brackets does **not** compile:
 

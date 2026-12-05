@@ -6,7 +6,7 @@ description   = "HTTP policy and siphon fault glue for vessel + stratus"
 license       = "MIT"
 srcDir        = "src"
 
-requires "nim >= 0.6.4"
+requires "nim >= 0.6.5"
 requires "vessel >= 0.1.0"
 requires "stratus >= 0.3.0"
 requires "siphon >= 0.1.0"

@@ -48,13 +48,13 @@ of Ok(db):
   # ------------------------------------------------------------- handlers --
 
   proc listUsers(x: Exchange) {.closure.} =
-    let conn = x.dep(kDb)
+    let conn = x.resolve(kDb)
     let us = conn.query(users).orderBy(users.id).findAll(User, conn)
     x.respondJson(us)
 
   proc getUser(x: Exchange) {.closure.} =
     let id = Query[int](name: "id").get(x)
-    let conn = x.dep(kDb)
+    let conn = x.resolve(kDb)
     let u = conn.query(users).where(users.id == id).findOne(User, conn)
     x.respondJson(u)
 

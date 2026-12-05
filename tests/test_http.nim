@@ -20,7 +20,7 @@ proc request(): Request =
           headers: @[], body: "", peer: "127.0.0.1")
 
 proc okHandler(x: Exchange) =
-  let v = x.dep(kAnswer)
+  let v = x.resolve(kAnswer)
   x.respondJson(ok[int, Fault](v))
 
 proc failHandler(x: Exchange) =

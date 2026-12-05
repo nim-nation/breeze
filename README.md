@@ -43,7 +43,7 @@ sujeto:
 ```nim
 proc getUser(x: Exchange) {.passive.} =
   let id = Query[int](name: "id").get(x)
-  let db = x.dep(kDb)
+  let db = x.resolve(kDb)
   let u = db.query(users).where(users.id == id).findOne(User, db)
   x.respondJson(u)
 ```
@@ -64,12 +64,12 @@ la política; la segunda la hace visible.
 ## Reglas
 
 - **Datos value-first**: `q.findOne(User, db)`, `r.toFault()`.
-- **HTTP Exchange-first**: `x.dep(k)`, `x.respondJson(result)`.
+- **HTTP Exchange-first**: `x.resolve(k)`, `x.respondJson(result)`.
 - **Un solo terminal**: el handler termina en `respond`/`respondJson`; no hay
   `must` ni unwrap imperativo en el medio.
 - **Cálculo y efecto separados**: la query produce un `let`; el `respond` es la
   línea siguiente.
-- **Una sola forma canónica**: Nimony 0.6.4 no soporta UFCS genérico con
+- **Una sola forma canónica**: Nimony 0.6.5 no soporta UFCS genérico con
   corchetes (`q.findOne[User](db)` no compila). La forma portable es
   `q.findOne(User, db)`.
 - **Breeze solo contiene glue pairwise**: si una helper no necesita al menos
