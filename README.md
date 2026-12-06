@@ -139,7 +139,7 @@ glyph/src
 
 ```sh
 cd breeze
-NIMONY=$HOME/Development/projects/nimony-src/bin/nimony ./run-tests.sh
+./run-tests.sh
 ```
 
 Cubre **108 checks**: mapeo de errores, terminales `respondJson(Result)`, la
