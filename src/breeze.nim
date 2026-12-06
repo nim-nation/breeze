@@ -9,6 +9,9 @@
 ##   breeze/faults          DbError/DbFailure -> Fault
 ##   breeze/session_store   SQLite SessionStore for helm (siphon + helm)
 ##
+## Auth is opt-in: `import breeze/auth` and `import breeze/auth_store`
+## deliberately stay out of this umbrella.
+##
 ## Generic Result composition belongs to `tide`. Generic HTTP responses and
 ## extraction belong to `stratus`. Breeze does not duplicate them.
 ##

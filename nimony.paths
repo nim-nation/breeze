@@ -5,4 +5,8 @@ src
 ../tide/src
 ../anchor/src
 ../helm/src
+../sigil/src
+../aegis/src
+../oath/src
+../glyph/src
 ../jot/src
