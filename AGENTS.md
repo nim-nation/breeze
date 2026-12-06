@@ -1,7 +1,8 @@
 # breeze — agent notes
 
 Breeze is the HTTP policy boundary between domain results and Stratus.
-It is the only package allowed to know `siphon` and `stratus` together.
+It is the only package allowed to know `siphon` and `stratus` together. It is
+also the home of the SQLite `helm.SessionStore` adapter.
 
 ## Canonical composition
 
@@ -36,12 +37,25 @@ q.findAll(User, db)
 
 ## What belongs here
 
-Only glue that needs at least two of `vessel`, `stratus` and `siphon`:
+Only glue that needs at least two of `vessel`, `stratus`, `siphon`,
+`anchor` and `helm`:
 
 - `DbError`/`DbFailure` -> `Fault` mapping;
 - `respondJson(Result[T, DbError/DbFailure])`;
 - `dep` (vessel + stratus);
+- `session_store` (helm + siphon): `sqliteSessionStore`, `migrateSessions`,
+  `openSessionsDb`;
 - future auth, validation, pagination and fault-observability policy.
+
+## Session store
+
+- `helm` owns the `SessionStore` contract and the payload; this package only
+  persists the key + payload + timestamps.
+- The payload is binary: bind it as BLOB. A TEXT column truncates at the
+  first NUL.
+- The MVP uses a dedicated `sessions.db` and one connection protected by a
+  `Lock`. The per-lane pool is a documented follow-up.
+- Do not add session policy (TTL, rotation, flash) here; that is helm.
 
 ## What does not belong here
 
@@ -53,7 +67,8 @@ Only glue that needs at least two of `vessel`, `stratus` and `siphon`:
 
 ## Review checklist
 
-1. Does this helper need two of vessel/stratus/siphon? If not, it is in the wrong package.
+1. Does this helper need two of vessel/stratus/siphon/anchor/helm? If not,
+   it is in the wrong package.
 2. Is the subject clear? Data value-first; HTTP Exchange-first.
 3. Does the handler end in one terminal action?
 4. Did you avoid a second way to do the same thing?

@@ -5,17 +5,20 @@
 ## result-aware JSON terminal for those outcomes.
 ##
 ## `import breeze` gives you:
-##   breeze/httpglue  dep, respondJson(Result[T, DbError/DbFailure])
-##   breeze/faults     DbError/DbFailure -> Fault
+##   breeze/httpglue       dep, respondJson(Result[T, DbError/DbFailure])
+##   breeze/faults          DbError/DbFailure -> Fault
+##   breeze/session_store   SQLite SessionStore for helm (siphon + helm)
 ##
 ## Generic Result composition belongs to `tide`. Generic HTTP responses and
 ## extraction belong to `stratus`. Breeze does not duplicate them.
 ##
 ## Dependency direction: breeze -> vessel, breeze -> stratus,
-## breeze -> siphon. siphon remains a leaf and never imports vessel or
-## stratus.
+## breeze -> siphon, breeze -> anchor/helm (session store). siphon remains a
+## leaf and never imports vessel or stratus.
 
 import breeze/httpglue
 import breeze/faults
+import breeze/session_store
 export httpglue
 export faults
+export session_store

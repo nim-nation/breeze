@@ -12,18 +12,24 @@ app
  ├── stratus   (HTTP, runtime)  -> vessel
  ├── siphon    (SQL, schema, migraciones)
  ├── tide      (composición de Result)
- └── breeze    (política siphon -> stratus)
+ ├── anchor    (cookies)
+ ├── helm      (sesiones) -> anchor + stratus + vessel
+ └── breeze    (política siphon -> stratus + session_store)
       ├── vessel
       ├── stratus
       ├── siphon
-      └── tide
+      ├── tide
+      ├── anchor
+      └── helm
 ```
 
 - **vessel** es una hoja: no conoce HTTP ni SQL.
 - **siphon** sigue siendo una hoja: no conoce vessel, stratus ni HTTP.
 - **stratus** sigue siendo un kernel: no conoce SQL.
 - **tide** es una hoja: solo conoce `std/result`.
-- **breeze** es el único que conoce a los tres.
+- **anchor** es cookies; **helm** es sesiones; ninguno conoce siphon.
+- **breeze** es el único que conoce a los tres (vessel/stratus/siphon), y
+  aporta el adapter SQLite del `SessionStore` de helm.
 
 ## Módulos
 
@@ -31,9 +37,15 @@ app
 |---|---|
 | `breeze/httpglue` | `dep` y `respondJson(Result[T, DbError/DbFailure])` |
 | `breeze/faults` | `DbFailure`/`DbError` -> `Fault`, `toFault` |
+| `breeze/session_store` | `sqliteSessionStore(db)`, `migrateSessions(db)`, `openSessionsDb(path)` |
 
 Los terminales genéricos (`respondJson` plano, `respondJson(Result[T, Fault])`) viven
 en **stratus**. Los combinadores de `Result` viven en **tide**.
+
+`session_store` es el único módulo que conoce `helm` + `siphon`: helm define
+el contrato, siphon ejecuta SQL, breeze los une. El payload de sesión se
+guarda como BLOB porque es binario y contiene NUL. `save` es un upsert
+completo (incluye `created_at`); `get` filtra filas vencidas.
 
 ## La composición canónica
 
@@ -73,7 +85,7 @@ la política; la segunda la hace visible.
   corchetes (`q.findOne[User](db)` no compila). La forma portable es
   `q.findOne(User, db)`.
 - **Breeze solo contiene glue pairwise**: si una helper no necesita al menos
-  dos de `vessel`, `stratus` y `siphon`, no va acá.
+  dos de `vessel`, `stratus`, `siphon`, `anchor` y `helm`, no va acá.
 
 ## Qué no va en Breeze
 
@@ -107,6 +119,8 @@ vessel/src
 tide/src
 stratus/src
 siphon/src
+anchor/src
+helm/src
 breeze/src
 ```
 
@@ -117,8 +131,26 @@ cd breeze
 NIMONY=$HOME/Scripts/nimony/bin/nimony ./run-tests.sh
 ```
 
-Cubre **19 checks**: mapeo de errores, terminales `respondJson(Result)` y la
-composición canónica contra un `Exchange` real y SQLite en memoria.
+Cubre **33 checks**: mapeo de errores, terminales `respondJson(Result)`, la
+composición canónica contra un `Exchange` real y SQLite en memoria, y el
+store de sesiones (migración, CRUD, expiración, purga y upsert).
+
+## Sesiones
+
+```nim
+let opened = openSessionsDb("sessions.db")
+case opened
+of Ok(db):
+  discard migrateSessions(db)
+  let store = sqliteSessionStore(db)
+  # app.around(withSessions(store, productionSessionConfig()))
+of Err(e):
+  echo $e
+```
+
+- Base dedicada `sessions.db`, WAL, `busy_timeout=5000`.
+- Una conexión + `Lock` en el MVP; el pool por lane queda documentado.
+- El store no sabe qué hay en el payload: recibe el key ya hasheado por helm.
 
 ## Regla
 

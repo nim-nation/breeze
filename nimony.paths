@@ -3,3 +3,6 @@ src
 ../stratus/src
 ../siphon/src
 ../tide/src
+../anchor/src
+../helm/src
+../jot/src
