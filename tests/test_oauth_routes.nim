@@ -300,6 +300,11 @@ check(authorized.pending.status == 200, "device authorized")
 check(authorized.pending.data == "device tokens", "device consumer answer")
 check(rec.deviceAuthorized == 1, "device consumer called")
 check(rec.kind == rkCreated, "device created account")
+let invalidPoll = drive("POST", "/oauth/device/poll", "", body = "{}")
+check(invalidPoll.pending.status == 422, "missing device code rejected")
+let unknownPoll = drive("POST", "/oauth/device/poll", "",
+                        body = "{\"device_code\":\"unknown\"}")
+check(unknownPoll.pending.status == 401, "unknown device code rejected")
 
 # Device denied and expired are terminal statuses, not store errors.
 fake.polls = @[DevicePoll(kind: dpDenied)]

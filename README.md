@@ -147,7 +147,7 @@ cd breeze
 ./run-tests.sh
 ```
 
-Cubre **212 checks**: mapeo de errores, terminales `respondJson(Result)`, la
+Cubre **224 checks**: mapeo de errores, terminales `respondJson(Result)`, la
 composición canónica contra un `Exchange` real y SQLite en memoria, el store
 de sesiones, la autenticación Bearer/sesión, el schema/adapters de auth y
 OAuth2 (core en `oath`, transporte/rutas/stores y consumidor falso en

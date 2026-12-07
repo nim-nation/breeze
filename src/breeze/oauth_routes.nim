@@ -338,12 +338,17 @@ proc devicePollHandler(rt: OAuthRuntime; cfg: OAuthRouteConfig): Handler =
     if deviceCode.len == 0:
       x.fail(invalid("device_code", "required"))
       return
-    if not allow(rt, "oauth:device:poll:" & deviceCode,
+    if not allow(rt, "oauth:device:poll:" & hashToken(deviceCode),
                  cfg.deviceLimitPerMinute * 12, x):
       return
-    var provider = x.queryParam("provider")
+    var provider = ""
+    case providerForDevice(rt, deviceCode)
+    of Ok(p): provider = p
+    of Err(e):
+      failOAuth(x, e)
+      return
     if provider.len == 0:
-      provider = providerForDevice(rt, deviceCode)
+      provider = x.queryParam("provider")
     if provider.len == 0 and rt.providers.len > 0:
       provider = rt.providers[0].config.name
     let idx = providerAt(rt, provider)

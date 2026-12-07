@@ -66,8 +66,10 @@ La librería recibe `OAuthConfig` ya parseada. La app elige JSON/env. Ejemplo:
 | GitLab | `https://gitlab.com/oauth/authorize` | `https://gitlab.com/api/v4/user` | `https://gitlab.com/oauth/authorize_device` (>= 17.3) | `read_user` |
 | Gitea | `{base}/login/oauth/authorize` | `{base}/api/v1/user` | no hasta versión con soporte | mínimo de identidad |
 
-- `validateOAuthConfig` exige `https://`, `clientId`, `redirectUri` y
-  `clientSecret`; los tests inyectan un proveedor HTTP local explícito.
+- `validateOAuthConfig` exige `https://` (redirect/emails incluidos),
+  `clientId`, `clientSecret`, scopes no vacíos, nombres de provider únicos y
+  una allowlist de redirects local. Los tests inyectan un proveedor HTTP
+  local explícito.
 - GitHub: habilitar **Device Flow** en la OAuth App.
 - Gitea: `{base}` se configura y se valida contra allowlist; nunca se toma de
   un query param.
@@ -161,8 +163,8 @@ el device flow se deshabilita (fail closed).
 - No loggear codes, tokens, secrets ni perfiles completos.
 - El unlink exige CSRF + reautenticación en el consumidor; la librería además
   protege la última credencial.
-- Rate limit in-memory por defecto; para multi-instancia implementá
-  `RateLimiter` sobre SQL/Redis.
+- Rate limit in-memory por defecto (tabla acotada a 50k claves); para
+  multi-instancia implementá `RateLimiter` sobre SQL/Redis.
 - TLS obligatorio; `httpRequest` usa el trust store del sistema. Para una CA
   propia falta upstream de `TlsEngine` (o un cliente mínimo sobre
   `streamio.connect`). No hay switch inseguro.
@@ -178,7 +180,7 @@ el device flow se deshabilita (fail closed).
 - `tests/test_oauth_consumer.nim`: el adapter opt-in compila e instancia.
 - `ci/check_oauth_layering.sh`: `breeze/oauth` no importa `breeze/auth`.
 
-Correr todo: `./run-tests.sh` (212 checks + ejemplo + layering).
+Correr todo: `./run-tests.sh` (224 checks + ejemplo + layering).
 
 ## Agregar un provider
 

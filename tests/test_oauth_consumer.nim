@@ -70,5 +70,15 @@ check(deviceExchange.pending.data.contains("access_token"),
 check(deviceExchange.pending.data.contains("refresh_token"),
       "device refresh token")
 
+let linkExchange = newExchange(req, resolver(newGraph()), newHttpTags())
+case consumer.onLinkRequired(linkExchange,
+                             OAuthProfile(provider: "github", subject: "x"),
+                             "//evil.com")
+of Ok(v): check(v, "link required hook")
+of Err(e): check(false, "link hook: " & $e.kind)
+check(linkExchange.pending.status == 303, "link redirect status")
+check(linkExchange.pending.headers.get("Location").contains("link=github"),
+      "link redirect provider")
+
 a.close()
 echo "ok: " & $checks & " checks"

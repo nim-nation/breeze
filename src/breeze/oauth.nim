@@ -119,11 +119,27 @@ proc validateOAuthConfig*(cfg: OAuthConfig): Result[bool, string] =
     return err[bool, string]("state TTL must be positive")
   if cfg.deviceTtlSeconds <= 0:
     return err[bool, string]("device TTL must be positive")
+  if cfg.defaultRole.len == 0:
+    return err[bool, string]("defaultRole is required")
+  var a = 0
+  while a < cfg.redirectAllowlist.len:
+    if not safeLocalPath(cfg.redirectAllowlist[a]):
+      return err[bool, string]("redirectAllowlist entries must be local")
+    inc a
+  var seen: seq[string] = @[]
   var i = 0
   while i < cfg.providers.len:
     let p = cfg.providers[i]
     if p.name.len == 0 or p.clientId.len == 0 or p.redirectUri.len == 0:
       return err[bool, string]("provider is missing name/clientId/redirectUri")
+    var j = 0
+    while j < seen.len:
+      if seen[j] == p.name:
+        return err[bool, string]("duplicate provider " & p.name)
+      inc j
+    seen.add p.name
+    if p.scopes.len == 0:
+      return err[bool, string]("provider " & p.name & " has no scopes")
     if p.authorizeUrl.len == 0 or p.tokenUrl.len == 0 or
         p.userinfoUrl.len == 0:
       return err[bool, string]("provider " & p.name & " is missing URLs")
@@ -281,13 +297,6 @@ proc getJson(url, token: string): Result[JsonNode, OAuthError] =
   result = requestJson("GET", url, "", headers)
 
 # ---------------------------------------------------------- transport -----
-
-proc pickEmail(root: JsonNode; provider: string): tuple[email: string,
-    verified: bool] =
-  ## Provider userinfo already carries the primary email in most cases.
-  result = (jsonString(root{"email"}), false)
-  if provider == "github":
-    result.verified = false
 
 proc pickFromEmails(emails: JsonNode; provider: string):
     tuple[email: string, verified: bool] =
@@ -516,6 +525,10 @@ proc inMemoryRateLimiter*(): RateLimiter =
         Result[bool, OAuthError] {.closure.} =
       acquire(st.lock)
       try:
+        # A crude bound: a process under a key-spray attack must not grow the
+        # table without limit. A persistent limiter is the production answer.
+        if st.rows.len > 50_000:
+          st.rows.clear()
         var w = st.rows.getOrDefault(key, RateWindow(start: now, count: 0))
         if w.count == 0 or now - w.start >= int64(windowSeconds):
           st.rows[key] = RateWindow(start: now, count: 1)
@@ -552,11 +565,21 @@ proc providerIndex*(rt: OAuthRuntime; name: string): int =
     inc i
   result = -1
 
-proc providerForDevice*(rt: OAuthRuntime; deviceCode: string): string =
+proc providerForDevice*(rt: OAuthRuntime; deviceCode: string):
+    Result[string, OAuthError] =
   ## The device flow row carries its provider; the poll route uses it to pick
-  ## the right transport when more than one provider is configured.
+  ## the right transport when more than one provider is configured. A missing
+  ## or unavailable store fails closed instead of guessing a provider.
   if rt.devices == nil:
-    return ""
+    return err[string, OAuthError](
+      oauthError(oeInternal, "device store is not configured"))
   case rt.devices.byDeviceHash(hashToken(deviceCode))
-  of Ok(f): result = f.provider
-  of Err(_): result = ""
+  of Ok(f): result = ok[string, OAuthError](f.provider)
+  of Err(e):
+    case e.kind
+    of oseNotFound:
+      result = err[string, OAuthError](
+        oauthError(oeStateInvalid, "unknown device code"))
+    else:
+      result = err[string, OAuthError](
+        oauthError(oeInternal, e.detail))

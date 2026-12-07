@@ -56,11 +56,36 @@ proc emailsHandler(x: Exchange) {.passive.} =
   x.respond(json("[{\"email\":\"ada@example.com\"," &
                  "\"primary\":true,\"verified\":true}]"))
 
+proc tokenErrorHandler(x: Exchange) {.passive.} =
+  x.respond(json("{\"error\":\"invalid_grant\"}", 400))
+
+proc token500Handler(x: Exchange) {.passive.} =
+  x.respond(text("boom", 500))
+
+proc redirectHandler(x: Exchange) {.passive.} =
+  x.respond(redirect("http://127.0.0.1:" & $gPort & "/token", 302))
+
+proc hugeHandler(x: Exchange) {.passive.} =
+  var body = ""
+  var i = 0
+  while i < 300_000:
+    body.add 'x'
+    inc i
+  x.respond(text(body))
+
+proc userErrorHandler(x: Exchange) {.passive.} =
+  x.respond(text("no", 401))
+
 proc serverChain() {.passive.} =
   let app = stratus(newGraph()).mount("/", routes()
     .post("/token", tokenHandler)
+    .post("/token-error", tokenErrorHandler)
+    .post("/token-500", token500Handler)
+    .post("/redirect", redirectHandler)
+    .post("/huge", hugeHandler)
     .post("/device", deviceHandler)
     .get("/user", userHandler)
+    .get("/user-error", userErrorHandler)
     .get("/emails", emailsHandler))
   var sealed: Sealed
   try:
@@ -71,7 +96,7 @@ proc serverChain() {.passive.} =
   gPort = int(boundPort(s.fd))
   atomicStore(listening, 1, moRelease)
   var i = 0
-  while i < 6:
+  while i < 12:
     let c = s.accept()
     if c.isClosed:
       break
@@ -120,6 +145,32 @@ proc clientChain() {.passive.} =
     check(poll.token.accessToken == "device-token", "device token")
   of Err(e): check(false, "device authorized: " & $e.kind)
 
+  var errProv = p
+  errProv.tokenUrl = base & "/token-error"
+  case httpTransport(errProv).exchangeCode("abc", "verifier")
+  of Ok(_): check(false, "OAuth error accepted")
+  of Err(e): check(e.kind == oeProviderRejected, "OAuth error mapped")
+  var err500 = p
+  err500.tokenUrl = base & "/token-500"
+  case httpTransport(err500).exchangeCode("abc", "verifier")
+  of Ok(_): check(false, "HTTP 500 accepted")
+  of Err(_): check(true, "HTTP 500 rejected")
+  var redirectProv = p
+  redirectProv.tokenUrl = base & "/redirect"
+  case httpTransport(redirectProv).exchangeCode("abc", "verifier")
+  of Ok(_): check(false, "redirect accepted")
+  of Err(_): check(true, "redirect rejected")
+  var hugeProv = p
+  hugeProv.tokenUrl = base & "/huge"
+  case httpTransport(hugeProv).exchangeCode("abc", "verifier")
+  of Ok(_): check(false, "oversized body accepted")
+  of Err(e): check(e.kind == oeProviderRejected, "oversized body rejected")
+  var userErr = p
+  userErr.userinfoUrl = base & "/user-error"
+  case httpTransport(userErr).fetchProfile("token")
+  of Ok(_): check(false, "userinfo 401 accepted")
+  of Err(_): check(true, "userinfo 401 rejected")
+
   let badCfg = OAuthConfig(providers: @[p], stateTtlSeconds: 600,
                             deviceTtlSeconds: 900, defaultRole: "user",
                             redirectAllowlist: @["/"], secureCookies: true)
@@ -135,6 +186,20 @@ proc clientChain() {.passive.} =
   case validateOAuthConfig(noSecretCfg)
   of Ok(_): check(false, "missing client secret accepted")
   of Err(_): check(true, "missing client secret rejected")
+
+  let duplicateCfg = OAuthConfig(providers: @[p, p], stateTtlSeconds: 600,
+                                 deviceTtlSeconds: 900, defaultRole: "user",
+                                 redirectAllowlist: @["/"], secureCookies: true)
+  case validateOAuthConfig(duplicateCfg)
+  of Ok(_): check(false, "duplicate provider accepted")
+  of Err(_): check(true, "duplicate provider rejected")
+  let badAllow = OAuthConfig(providers: @[p], stateTtlSeconds: 600,
+                             deviceTtlSeconds: 900, defaultRole: "user",
+                             redirectAllowlist: @["//evil.com"],
+                             secureCookies: true)
+  case validateOAuthConfig(badAllow)
+  of Ok(_): check(false, "external allowlist accepted")
+  of Err(_): check(true, "external allowlist rejected")
 
   let gl = gitlabProvider("id", "secret",
     "https://app.example/oauth/gitlab/callback")

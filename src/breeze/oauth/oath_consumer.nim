@@ -25,8 +25,8 @@ proc jsonQuote(s: string): string =
     inc i
   result.add "\""
 
-func localTarget(s: string): string =
-  if s.len > 0 and s[0] == '/':
+proc localTarget(s: string): string =
+  if safeLocalPath(s):
     result = s
   else:
     result = "/"
