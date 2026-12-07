@@ -50,6 +50,23 @@ Implementado y probado:
 
 Límites conocidos: ver la última sección de `docs/auth.md`.
 
+## Fase paralela — Cliente OAuth2 (implementado)
+
+`breeze/oauth` es el transporte: token exchange, userinfo, device polling,
+`SecretBox` ChaCha20-Poly1305 y el puerto `OAuthConsumer`. No crea sesiones ni
+emite tokens: llama a `OAuthConsumer` (`onAuthenticated`, `onLinkRequired`,
+`onDeviceAuthorized`).
+
+- `breeze/oauth_routes` monta start/callback/link/unlink y device flow.
+- `breeze/oauth_store` implementa los stores SQLite de state, device flow e
+  identidades externas.
+- `breeze/oauth/oath_consumer` es el adapter opt-in para apps que usan
+  `oath` + `breeze/auth` + `helm`.
+- `oath/oauth` queda como core sin HTTP.
+- Tests: core en `oath`; transporte/rutas/stores y consumidor falso en
+  `breeze`. Guía y pendientes: [oauth.md](oauth.md). Esta fase es paralela a
+  4–7 y no cambia el modelo de RBAC.
+
 ---
 
 ## Fase 4 — RBAC completo

@@ -48,6 +48,15 @@ Only glue that needs at least two of `vessel`, `stratus`, `siphon`,
 - `auth` (oath + aegis + helm + stratus + vessel): principal binding,
   `requireAuth`/`requireRole`, browser login/logout, API token pairs;
 - `auth_store` (oath + aegis + siphon): schema and SQLite adapters;
+- `oauth` (stratus + oath/oauth + jot + httpclient): transport, provider
+  presets and `OAuthConsumer`; it must not import `breeze/auth`;
+- `oauth_routes` (stratus + anchor + oath/oauth): mountable routes; the
+  consumer supplies session/token/UI and unlink CSRF/reauth;
+- `oauth_store` (oath/oauth + siphon): SQLite state, device flow and external
+  identities;
+- `oauth/oath_consumer` (opt-in): the only OAuth module that imports
+  `breeze/auth`;
+- OAuth guide and pending items: `docs/oauth.md`;
 - future validation, pagination and fault-observability policy.
 
 ## Session store
@@ -63,7 +72,8 @@ Only glue that needs at least two of `vessel`, `stratus`, `siphon`,
 ## Auth modules
 
 - `breeze/auth` and `breeze/auth_store` are opt-in. `import breeze` must not
-  re-export them: a SQL-only app should not compile sigil/helm.
+  re-export them: a SQL-only app should not compile sigil/helm. OAuth is
+  opt-in too; `breeze/oauth` must not import `breeze/auth` or `helm`.
 - Call `validateAuthConfig` at boot. A bad TTL, an empty redirect location
   or a JWT key without issuer/audience is a startup error, not a 500 later.
 - `authenticate` is permissive: no credential means no principal, not a 401.

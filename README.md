@@ -40,13 +40,18 @@ app
 | `breeze/session_store` | `sqliteSessionStore(db)`, `migrateSessions(db)`, `openSessionsDb(path)` |
 | `breeze/auth` | `authenticate(cfg)`, `requireAuth`, `requireRole`, login/logout browser y API |
 | `breeze/auth_store` | schema siphon + `openAuthDb`, `sqliteUserStore`, `sqliteRefreshStore`, `sqliteGrantStore`, `registerUser` |
+| `breeze/oauth` | transporte OAuth2, presets de proveedores, `SecretBox` y el puerto `OAuthConsumer` |
+| `breeze/oauth_routes` | rutas montables de start/callback/link/unlink y device flow |
+| `breeze/oauth_store` | SQLite para `oauth_states`, `oauth_device_flows` y `oauth_identities` |
+| `breeze/oauth/oath_consumer` | adapter opt-in con `oath` + `breeze/auth` + `helm` |
 
 Los terminales genéricos (`respondJson` plano, `respondJson(Result[T, Fault])`) viven
 en **stratus**. Los combinadores de `Result` viven en **tide**.
 
 `breeze/auth` y `breeze/auth_store` son **opt-in**: `import breeze` no los
 re-exporta. Una app que solo usa Breeze para SQL no debe compilar
-`sigil`/`helm`.
+`sigil`/`helm`. Los módulos OAuth también son opt-in; `breeze/oauth` no
+importa `breeze/auth`, solo el adapter `breeze/oauth/oath_consumer`.
 
 `session_store` es el único módulo que conoce `helm` + `siphon`: helm define
 el contrato, siphon ejecuta SQL, breeze los une. El payload de sesión se
@@ -142,9 +147,11 @@ cd breeze
 ./run-tests.sh
 ```
 
-Cubre **108 checks**: mapeo de errores, terminales `respondJson(Result)`, la
+Cubre **212 checks**: mapeo de errores, terminales `respondJson(Result)`, la
 composición canónica contra un `Exchange` real y SQLite en memoria, el store
-de sesiones, la autenticación Bearer/sesión y el schema/adapters de auth.
+de sesiones, la autenticación Bearer/sesión, el schema/adapters de auth y
+OAuth2 (core en `oath`, transporte/rutas/stores y consumidor falso en
+`breeze`).
 
 ## Autenticación
 
@@ -195,6 +202,15 @@ of Err(e):
   echo $e
 ```
 
+## OAuth2
+
+`oath/oauth` es el core del protocolo; `breeze/oauth` el transporte y el
+puerto `OAuthConsumer`; `breeze/oauth_routes` las rutas montables;
+`breeze/oauth_store` los adapters SQLite. `breeze/oauth/oath_consumer` es el
+adapter opt-in para apps que usan `oath` + `breeze/auth` + `helm`. Las rutas
+nunca crean una sesión ni un token de la app: eso lo hace el consumidor.
+Guía completa, wiring, providers y pendientes: [docs/oauth.md](docs/oauth.md).
+
 ## Sesiones
 
 ```nim
@@ -218,6 +234,8 @@ of Err(e):
   guards, errores, operación y errores comunes.
 - [`docs/auth-roadmap.md`](docs/auth-roadmap.md): fases 4–7 con datos,
   APIs, aceptación, riesgos y orden de implementación.
+- [`docs/oauth.md`](docs/oauth.md): guía de OAuth2 (config, stores,
+  consumer, rutas, device flow, seguridad y pendientes).
 - `aegis/docs/roadmap.md`: permisos desde storage, ABAC, filtros y
   Gates/Policies.
 - `oath/docs/roadmap.md`: ciclo de cuenta, rate limiting, dispositivos,

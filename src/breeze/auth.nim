@@ -312,36 +312,68 @@ func requireAnyRole*(roles: seq[string]): Middleware =
       of Err(_):
         reject(x, policyFor(x))
 
+proc establishSession*(x: Exchange; cfg: AuthConfig; p: Principal):
+    Result[bool, AuthError] =
+  ## Install a Principal as the server-side session, regenerating the id
+  ## first. Shared by password login and OAuth so neither duplicates the
+  ## fixation guard.
+  let s = sessionOf(x)
+  if not s.attached:
+    return err[bool, AuthError](authError(aeInternal, "sessions are not mounted"))
+  s.regenerate()
+  if s.randomFailed:
+    return err[bool, AuthError](
+      authError(aeInternal, "session regeneration failed"))
+  s.put(userKey(cfg), p.publicId)
+  if p.authVersion > 0:
+    s.put(versionKey(cfg), $p.authVersion)
+  else:
+    s.delete(versionKey(cfg))
+  if p.scope.len > 0:
+    s.put(scopeKey(cfg), p.scope)
+  else:
+    s.delete(scopeKey(cfg))
+  x.scope.bindLocal(kPrincipal, p)
+  result = ok[bool, AuthError](true)
+
+proc issueTokens*(cfg: AuthConfig; refresh: RefreshStore; p: Principal;
+                  now: int64; refreshTtlSeconds = defaultRefreshTtlSeconds):
+    Result[TokenPair, AuthError] =
+  ## Access + refresh pair for an already-loaded Principal. Shared by API
+  ## login, OAuth web consumers and the device flow.
+  if cfg.jwtKey.len == 0:
+    return err[TokenPair, AuthError](
+      authError(aeInternal, "JWT key is not configured"))
+  case signAccess(p, cfg.jwtKey, accessOf(cfg), now)
+  of Err(e): result = err[TokenPair, AuthError](e)
+  of Ok(access):
+    case startRefresh(refresh, p, refreshTtlSeconds, now)
+    of Err(e): result = err[TokenPair, AuthError](e)
+    of Ok(issued):
+      result = ok[TokenPair, AuthError](TokenPair(
+        accessToken: access.token,
+        refreshToken: issued.token,
+        tokenType: "Bearer",
+        expiresAt: access.expiresAt,
+        refreshExpiresAt: issued.expiresAt))
+
 proc loginBrowser*(x: Exchange; cfg: AuthConfig; email, password: string;
                    hasher: PasswordHasher; scope = ""):
     Result[Principal, AuthError] =
   ## Verify credentials and install the session. `regenerate` runs before the
   ## identity is written, so a pre-login session id cannot be fixated.
-  let s = sessionOf(x)
-  if not s.attached:
-    return err(authError(aeInternal, "sessions are not mounted"))
+  if not sessionOf(x).attached:
+    return err[Principal, AuthError](
+      authError(aeInternal, "sessions are not mounted"))
   case oath.authenticate(cfg.users, email, password, hasher)
   of Err(e): result = err(e)
   of Ok(base):
     case loadPrincipal(cfg, base.publicId, scope)
     of Err(e): result = err(e)
     of Ok(p):
-      s.regenerate()
-      if s.randomFailed:
-        return err(authError(aeInternal, "session regeneration failed"))
-      s.put(userKey(cfg), p.publicId)
-      if p.authVersion > 0:
-        s.put(versionKey(cfg), $p.authVersion)
-      else:
-        s.delete(versionKey(cfg))
-      if scope.len > 0:
-        s.put(scopeKey(cfg), scope)
-      else:
-        s.delete(scopeKey(cfg))
-      # The middleware already ran; bind here so a handler can use
-      # x.principal() in the same request as the login.
-      x.scope.bindLocal(kPrincipal, p)
-      result = ok(p)
+      case establishSession(x, cfg, p)
+      of Ok(_): result = ok(p)
+      of Err(e): result = err(e)
 
 proc logoutBrowser*(x: Exchange): bool =
   ## Destroy the server-side session. The cookie is expired by helm after the
@@ -361,26 +393,13 @@ proc loginApi*(cfg: AuthConfig; refresh: RefreshStore; email, password: string;
                scope = ""): Result[TokenPair, AuthError] =
   ## Credentials -> roles -> access token + first refresh token. The handler
   ## decides how to serialize the pair.
-  if cfg.jwtKey.len == 0:
-    return err(authError(aeInternal, "JWT key is not configured"))
   case oath.authenticate(cfg.users, email, password, hasher)
   of Err(e): result = err(e)
   of Ok(base):
     case loadPrincipal(cfg, base.publicId, scope)
     of Err(e): result = err(e)
     of Ok(p):
-      case signAccess(p, cfg.jwtKey, accessOf(cfg), now)
-      of Err(e): result = err(e)
-      of Ok(access):
-        case startRefresh(refresh, p, refreshTtlSeconds, now)
-        of Err(e): result = err(e)
-        of Ok(issued):
-          result = ok(TokenPair(
-            accessToken: access.token,
-            refreshToken: issued.token,
-            tokenType: "Bearer",
-            expiresAt: access.expiresAt,
-            refreshExpiresAt: issued.expiresAt))
+      result = issueTokens(cfg, refresh, p, now, refreshTtlSeconds)
 
 proc refreshApi*(cfg: AuthConfig; refresh: RefreshStore; presented: string;
                  now: int64; refreshTtlSeconds = defaultRefreshTtlSeconds):
