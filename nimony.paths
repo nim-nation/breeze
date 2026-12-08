@@ -1,12 +1,14 @@
+# >>> pnak begin (managed block — do not edit) <<<
 src
-../vessel/src
-../stratus/src
-../siphon/src
-../tide/src
-../anchor/src
-../helm/src
-../sigil/src
-../aegis/src
-../oath/src
-../glyph/src
-../jot/src
+deps/aegis/src
+deps/anchor/src
+deps/glyph/src
+deps/helm/src
+deps/jot/src
+deps/oath/src
+deps/sigil/src
+deps/siphon/src
+deps/stratus/src
+deps/tide/src
+deps/vessel/src
+# <<< pnak end >>>

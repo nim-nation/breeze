@@ -17,9 +17,9 @@ PROBE
 
 cd "$root"
 "$nimony" c --depfile:"$tmp/dep.nif" \
-  -p:src -p:../vessel/src -p:../stratus/src -p:../tide/src \
-  -p:../anchor/src -p:../sigil/src -p:../aegis/src -p:../oath/src \
-  -p:../jot/src -p:../glyph/src "$tmp/probe.nim" >/dev/null 2>&1
+  -p:src -p:deps/vessel/src -p:deps/stratus/src -p:deps/tide/src \
+  -p:deps/anchor/src -p:deps/sigil/src -p:deps/aegis/src -p:deps/oath/src \
+  -p:deps/jot/src -p:deps/glyph/src "$tmp/probe.nim" >/dev/null 2>&1
 
 if grep -Eq 'breeze/auth|helm' "$tmp/dep.nif"; then
   echo "breeze-oauth-layering: FAIL (reaches breeze/auth or helm)"

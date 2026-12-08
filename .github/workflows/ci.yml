@@ -1,0 +1,19 @@
+name: ci
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    uses: nim-nation/actions/.github/workflows/nimony-ci.yml@v1
+    with:
+      package: breeze
+      # Track nimony master HEAD; NIMONY_REF (when set) is the emergency pin.
+      ref: ${{ vars.NIMONY_REF || 'master' }}
+      build-cmd: ci/build-examples.sh
