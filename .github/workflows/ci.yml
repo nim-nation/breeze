@@ -1,6 +1,9 @@
 name: ci
 
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -9,11 +12,90 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Nimony ref: master tracks upstream HEAD; NIMONY_REF (repository or org
+# variable), when set, pins a SHA everywhere as an emergency brake.
+env:
+  NIMONY_REF: ${{ vars.NIMONY_REF || 'master' }}
+
 jobs:
-  ci:
-    uses: nim-nation/actions/.github/workflows/nimony-ci.yml@v1
-    with:
-      package: breeze
-      # Track nimony master HEAD; NIMONY_REF (when set) is the emergency pin.
-      ref: ${{ vars.NIMONY_REF || 'master' }}
-      build-cmd: ci/build-examples.sh
+  check:
+    name: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: nim-nation/actions/fetch-deps@v1
+      - name: Check
+        run: sh ci/check.sh
+
+  test:
+    name: test
+    needs: [check]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: nim-nation/actions/fetch-deps@v1
+      - name: Test
+        run: sh run-tests.sh
+
+  build:
+    name: build
+    needs: [test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: nim-nation/actions/fetch-deps@v1
+      - name: Build (release)
+        env:
+          BUILD_OUT: ${{ runner.temp }}/bin
+        run: sh ci/build-examples.sh
+      - name: Native smoke (Linux x64)
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        run: |
+          set -eu
+          out="$RUNNER_TEMP/native"
+          ok=""
+          for f in examples/*.nim examples/*/main.nim tests/test_*.nim tests/t*.nim; do
+            [ -f "$f" ] || continue
+            bin="$out-$(echo "$f" | tr '/.' '__')"
+            if ! nimony n -d:release -o:"$bin" "$f"; then
+              echo "::warning::native build failed for $f"
+              continue
+            fi
+            if command -v file >/dev/null 2>&1 && ! file "$bin" | grep -qi 'statically linked'; then
+              echo "::warning::$f is not statically linked"
+              continue
+            fi
+            ok="$f"
+            break
+          done
+          if [ -z "$ok" ]; then
+            echo "::error::no candidate produced a statically linked native binary"
+            exit 1
+          fi
+          echo "native smoke ok: $ok"
+      - name: Upload binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: breeze-bin
+          path: ${{ runner.temp }}/bin
+          if-no-files-found: warn
+          retention-days: 7
+
+  clean-clone:
+    name: clean clone
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: nim-nation/actions/setup-nimony@v1
+      - name: Clone, fetch and check/test in an empty directory
+        run: |
+          set -eu
+          tmp=$(mktemp -d)
+          git clone --depth 1 "https://github.com/${{ github.repository }}" "$tmp/pkg"
+          cd "$tmp/pkg"
+          pnak fetch --parallel:auto
+          sh ci/check.sh
+          sh run-tests.sh
